@@ -1,0 +1,41 @@
+process:
+  python:
+    running: true
+
+user:
+  synology-mcp:
+    exists: true
+    uid: 1000
+
+file:
+  /app/http_server.py:
+    exists: true
+  /app/project_tools.py:
+    exists: true
+
+command:
+  id -u:
+    exit-status: 0
+    stdout:
+      - "1000"
+  # the patch is in the installed package: DSM 6 logs in on the CGI SYNO.API.Info names
+  python -c 'import inspect, synology_mcp.api as a; print("auth_path" if "_get_auth_path" in inspect.getsource(a) else "MISSING")':
+    exit-status: 0
+    stdout:
+      - "auth_path"
+  # a real MCP round trip with the public Host name (no NAS behind it, so nothing is
+  # called): initialize, then tools/list must offer upstream's 71 tools plus the 2 local ones
+  ? python -c 'import json,urllib.request as u;U="http://127.0.0.1:8080/mcp";H={"Host":"mcp.example.org","Content-Type":"application/json","Accept":"application/json, text/event-stream"};p=lambda b,s=None:u.urlopen(u.Request(U,json.dumps(b).encode(),dict(H,**({"mcp-session-id":s} if s else {})))); r=p({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"goss","version":"1"}}}); s=r.headers["mcp-session-id"]; r.read(); p({"jsonrpc":"2.0","method":"notifications/initialized"},s).read(); t=p({"jsonrpc":"2.0","id":2,"method":"tools/list"},s).read().decode(); d=json.loads(t.split("data:",1)[1].splitlines()[0]); n=[x["name"] for x in d["result"]["tools"]]; print("tools",len(n),"rebuild" if "rebuild_docker_project" in n else "MISSING")'
+  : timeout: 30000
+    exit-status: 0
+    stdout:
+      - "tools 73 rebuild"
+  # DNS rebinding protection: a Host name that is not on the allowlist gets 421
+  python -c 'import http.client as h;c=h.HTTPConnection("127.0.0.1",8080);c.request("POST","/mcp","{}",{"Host":"evil.example.org","Content-Type":"application/json","Accept":"application/json, text/event-stream"});print(c.getresponse().status)':
+    exit-status: 0
+    stdout:
+      - "421"
+
+port:
+  tcp:8080:
+    listening: true

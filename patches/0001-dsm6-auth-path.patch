@@ -1,0 +1,60 @@
+diff --git a/synology_mcp/api.py b/synology_mcp/api.py
+index 5c68909..4968f70 100755
+--- a/synology_mcp/api.py
++++ b/synology_mcp/api.py
+@@ -21,6 +21,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
+ logging.getLogger("httpcore").setLevel(logging.WARNING)
+ 
+ _session_id: str | None = None
++_auth_path: str | None = None
+ _client: httpx.AsyncClient | None = None
+ 
+ # Synology SYNO.API.Auth error codes → human-readable hints.
+@@ -49,6 +50,29 @@ def _get_client() -> httpx.AsyncClient:
+     return _client
+ 
+ 
++async def _get_auth_path() -> str:
++    """Return the CGI that serves SYNO.API.Auth on this NAS.
++
++    DSM 7 serves it on ``entry.cgi``; DSM 6 only on ``auth.cgi`` and answers
++    ``entry.cgi`` with error 102. ``SYNO.API.Info`` needs no session and says
++    which one applies. Any failure falls back to ``entry.cgi``.
++    """
++    global _auth_path
++    if _auth_path is None:
++        _auth_path = "entry.cgi"
++        try:
++            r = await _get_client().get("/webapi/query.cgi", params={
++                "api": "SYNO.API.Info", "version": "1",
++                "method": "query", "query": "SYNO.API.Auth",
++            })
++            path = r.json()["data"]["SYNO.API.Auth"]["path"]
++            if isinstance(path, str) and path:
++                _auth_path = path
++        except Exception:
++            pass
++    return _auth_path
++
++
+ async def _login() -> str:
+     params = {
+         "api": "SYNO.API.Auth",
+@@ -66,7 +90,7 @@ async def _login() -> str:
+     elif config.OTP_CODE:
+         params["otp_code"] = config.OTP_CODE
+ 
+-    r = await _get_client().get("/webapi/entry.cgi", params=params)
++    r = await _get_client().get(f"/webapi/{await _get_auth_path()}", params=params)
+     d = r.json()
+     if not d.get("success"):
+         code = d.get("error", {}).get("code", "?")
+@@ -81,7 +105,7 @@ async def bootstrap_device_token(otp_code: str) -> str:
+     Returns the ``device_id`` to be stored as ``SYNOLOGY_DEVICE_ID`` so the
+     server can log in without a fresh OTP each time.
+     """
+-    r = await _get_client().get("/webapi/entry.cgi", params={
++    r = await _get_client().get(f"/webapi/{await _get_auth_path()}", params={
+         "api": "SYNO.API.Auth",
+         "version": "6",
+         "method": "login",
