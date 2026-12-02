@@ -42,7 +42,10 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
 # The base image lags behind Debian security updates (zlib, apt).
+# pip comes with the base image and is all of Trivy's findings on this one; the
+# packages are installed in the builder stage, so nothing runs pip here.
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+ && python -m pip uninstall -y pip \
  && useradd -u 1000 -m -s /usr/sbin/nologin synology-mcp
 
 COPY --from=builder /install /usr/local
