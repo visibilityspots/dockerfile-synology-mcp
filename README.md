@@ -135,7 +135,7 @@ a tag is pushed. Pushing to `main` builds nothing; a pull request only builds an
 
 ## Updates
 
-`upstream-watch` checks every day for a newer upstream release and moves `SYNOLOGY_MCP_REF` to its commit (`.github/upstream-bump.sh`). It runs the build and `dgoss` test on a branch and opens a pull request with the result; a release that changes the tool count fails `goss.yaml` and opens as `TEST FAILED`. Merging it makes `upstream-tag` tag the merge commit `v<version>-<N>` and start the release. Closing the PR does nothing.
+When Argus sees a newer upstream release it starts `upstream-watch`, which moves `SYNOLOGY_MCP_REF` to its commit (`.github/upstream-bump.sh`). It runs the build and `dgoss` test on a branch and opens a pull request with the result; a release that changes the tool count fails `goss.yaml` and opens as `TEST FAILED`. Merging it makes `upstream-tag` tag the merge commit `v<version>-<N>` and start the release. Closing the PR does nothing.
 
 ## License
 
