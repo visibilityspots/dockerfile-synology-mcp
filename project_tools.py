@@ -54,6 +54,13 @@ async def _find_project(name: str) -> dict:
     raise ValueError(f"no Container Manager project named {name!r}")
 
 
+def _id(pid: str) -> str:
+    """DSM JSON-decodes every parameter. A bare UUID that starts with digits and an `e`
+    (`903150ef-...`) decodes as a truncated number and the project is "not found"
+    (synoscgi: `project not found: '903150': 'map::at'`). Send it as a JSON string."""
+    return json.dumps(pid)
+
+
 def _summary(p: dict) -> dict:
     return {
         "id": p.get("id"),
@@ -82,7 +89,7 @@ async def get_docker_project(name: str) -> str:
         name: Project name (from list_docker_projects)
     """
     pid = (await _find_project(name))["id"]
-    p = check(await api.call("SYNO.Docker.Project", "get", version=1, id=pid))
+    p = check(await api.call("SYNO.Docker.Project", "get", version=1, id=_id(pid)))
     return fmt({**_summary(p), "content": p.get("content")})
 
 
@@ -113,7 +120,7 @@ async def rebuild_docker_project(name: str, force_recreate: bool = False) -> str
         "api": "SYNO.Docker.Project",
         "method": "build",
         "version": "1",
-        "id": before["id"],
+        "id": _id(before["id"]),
         "force_pull": "true",
         "force_recreate": "true" if force_recreate else "false",
         "_sid": await api._ensure_session(),
@@ -128,5 +135,5 @@ async def rebuild_docker_project(name: str, force_recreate: bool = False) -> str
     build = result.get("data", result.get("raw"))
     if isinstance(build, dict) and isinstance(build.get("log"), str):
         build = {**build, "log": _trim_log(build["log"])}
-    after = check(await api.call("SYNO.Docker.Project", "get", version=1, id=before["id"]))
+    after = check(await api.call("SYNO.Docker.Project", "get", version=1, id=_id(before["id"])))
     return fmt({"project": name, "build": build, "after": _summary(after)})
